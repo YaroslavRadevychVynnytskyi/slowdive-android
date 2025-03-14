@@ -17,6 +17,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.slowdive.ui.theme.SlowdiveTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,7 +32,19 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    LoginScreen()
+                    val navController = rememberNavController()
+                    NavHost(navController = navController, startDestination = "login") {
+                        composable("login") {
+                            LoginScreen(
+                                onSignUpClick = { navController.navigate("signup") }
+                            )
+                        }
+                        composable("signup") {
+                            SignUpScreen(
+                                onSignInClick = { navController.navigate("login") }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -35,7 +52,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun LoginScreen() {
+fun LoginScreen(onSignUpClick: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
@@ -86,7 +103,7 @@ fun LoginScreen() {
         )
 
         TextButton(
-            onClick = { /* Handle sign up navigation */ },
+            onClick = onSignUpClick,
             modifier = Modifier.padding(bottom = 16.dp)
         ) {
             Text("Need an account? Sign Up")
@@ -99,6 +116,86 @@ fun LoginScreen() {
                 .padding(bottom = 16.dp)
         ) {
             Text("Sign In")
+        }
+    }
+}
+
+@Composable
+fun SignUpScreen(onSignInClick: () -> Unit) {
+    var username by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 32.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Sign up",
+                fontSize = 24.sp
+            )
+            Icon(
+                imageVector = Icons.Default.Person,
+                contentDescription = "Sign Up Icon",
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        OutlinedTextField(
+            value = username,
+            onValueChange = { username = it },
+            label = { Text("Username") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+        )
+
+        OutlinedTextField(
+            value = email,
+            onValueChange = { email = it },
+            label = { Text("Email") },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+        )
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Password") },
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+        )
+
+        TextButton(
+            onClick = onSignInClick,
+            modifier = Modifier.padding(bottom = 16.dp)
+        ) {
+            Text("Already have an account? Sign In")
+        }
+
+        Button(
+            onClick = { /* Handle sign up logic */ },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp)
+        ) {
+            Text("Next")
         }
     }
 }
