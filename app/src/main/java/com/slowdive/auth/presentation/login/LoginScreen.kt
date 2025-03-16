@@ -11,11 +11,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.slowdive.core.presentation.components.LoadingButton
-import kotlinx.coroutines.delay
 
 @Composable
 fun LoginScreen(
-    onLoginSuccess: () -> Unit,
+    onLoginSuccess: (String) -> Unit,
     onNavigateToRegistration: () -> Unit,
     viewModel: LoginViewModel = hiltViewModel()
 ) {
@@ -26,8 +25,7 @@ fun LoginScreen(
     LaunchedEffect(uiState) {
         if (uiState is LoginUiState.Success) {
             val successState = uiState as LoginUiState.Success
-            delay(2000)
-            onLoginSuccess()
+            onLoginSuccess(successState.token)
         }
     }
 
