@@ -20,10 +20,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.slowdive.biodata.presentation.BiodataScreen
 import com.slowdive.profile.presentation.ProfileScreen
 
 @Composable
@@ -80,7 +80,7 @@ fun MainScreen(
                     HomeScreen()
                 }
                 composable("biomedical") {
-                    BiomedicalDataScreen()
+                    BiodataScreen()
                 }
                 composable("profile") {
                     ProfileScreen(onLogout = onLogout)
