@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.slowdive"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
@@ -80,4 +80,6 @@ dependencies {
     
     // DataStore Preferences
     implementation("androidx.datastore:datastore-preferences:1.0.0")
+    implementation("androidx.health.connect:connect-client:1.1.0-alpha02")
+
 }

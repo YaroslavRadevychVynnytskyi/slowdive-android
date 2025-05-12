@@ -7,12 +7,9 @@ import retrofit2.converter.gson.GsonConverterFactory
 import android.util.Log
 
 object RetrofitClient {
-    private const val BASE_URL = "http://10.0.2.2:8080"
-    //private const val BASE_URL = "http://192.168.0.115:8080"
+    private const val BASE_URL = "https://slowdive-backend.onrender.com"
     private const val TAG = "RetrofitClient"
 
-    // For physical devices, replace with your computer's actual IP address 
-    // Example: "http://192.168.1.100:8080"
 
     private val httpClient: OkHttpClient by lazy {
         val loggingInterceptor = HttpLoggingInterceptor { message ->

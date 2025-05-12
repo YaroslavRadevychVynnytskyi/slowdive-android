@@ -1,5 +1,8 @@
 package com.slowdive.biodata.presentation
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,21 +18,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,12 +58,37 @@ fun BiodataScreen(
     viewModel: BiodataViewModel = hiltViewModel()
 ) {
     val scrollState = rememberScrollState()
-    val stressLevel by viewModel.stressLevel.collectAsState()
+    val stepsCount by viewModel.stepsCount.collectAsState()
     val heartRate by viewModel.heartRate.collectAsState()
     val bloodOxygenLevel by viewModel.bloodOxygenLevel.collectAsState()
+    val permissionIntent by viewModel.permissionRequestAvailable.collectAsState()
+    val errorMessage by viewModel.errorMessage.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     val oxygenSliderValue = (bloodOxygenLevel - 85f) / 15f
-    
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            viewModel.syncAllData()
+        }
+    }
+
+    LaunchedEffect(permissionIntent) {
+        permissionIntent?.let { intent ->
+            permissionLauncher.launch(intent)
+        }
+    }
+
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearError()
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Surface(
             modifier = Modifier
@@ -69,7 +102,6 @@ fun BiodataScreen(
                     .padding(16.dp)
                     .verticalScroll(scrollState)
             ) {
-                // Header
                 Text(
                     text = "Current biomedical data",
                     style = MaterialTheme.typography.headlineMedium,
@@ -77,17 +109,16 @@ fun BiodataScreen(
                     color = Color.White,
                     modifier = Modifier.padding(bottom = 24.dp)
                 )
-                
-                // Stress Level
-                BioMetricCard(
-                    icon = Icons.Filled.Warning,
-                    title = "Stress level",
-                    progressValue = stressLevel
+
+                BioMetricCardWithValue(
+                    icon = Icons.Filled.DirectionsWalk,
+                    title = "Steps count",
+                    value = stepsCount.toString(),
+                    unit = "steps"
                 )
                 
                 Spacer(modifier = Modifier.height(16.dp))
-                
-                // Heart Rate
+
                 BioMetricCardWithValue(
                     icon = Icons.Filled.Favorite,
                     title = "Heart rate",
@@ -96,8 +127,7 @@ fun BiodataScreen(
                 )
                 
                 Spacer(modifier = Modifier.height(16.dp))
-                
-                // Blood Oxygen Level
+
                 BioMetricCardWithSlider(
                     icon = Icons.Filled.Face,
                     title = "Blood oxygen level",
@@ -107,10 +137,11 @@ fun BiodataScreen(
                 )
                 
                 Spacer(modifier = Modifier.height(24.dp))
-                
-                // Sync Button
+
                 Button(
-                    onClick = { viewModel.syncBiodataWithServer() },
+                    onClick = {
+                        viewModel.syncAllData()
+                    },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PurpleAccent,
                         contentColor = Color.White
@@ -118,16 +149,31 @@ fun BiodataScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp)),
+                    enabled = !isLoading
                 ) {
-                    Text(
-                        text = "Sync",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    if (isLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Color.White
+                        )
+                    } else {
+                        Text(
+                            text = "Sync",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+        )
     }
 }
 
@@ -299,7 +345,7 @@ fun BioMetricCardWithSlider(
             
             Slider(
                 value = sliderValue,
-                onValueChange = { /* Update value */ },
+                onValueChange = {  },
                 colors = SliderDefaults.colors(
                     thumbColor = Color.White,
                     activeTrackColor = PurpleAccent,
