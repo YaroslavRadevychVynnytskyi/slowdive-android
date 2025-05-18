@@ -37,7 +37,7 @@ fun MainScreen(
         Icons.Default.Favorite,
         Icons.Default.Person
     )
-    
+
     val nestedNavController = rememberNavController()
 
     Scaffold(
@@ -48,7 +48,7 @@ fun MainScreen(
                         icon = { Icon(icons[index], contentDescription = item) },
                         label = { Text(item) },
                         selected = selectedItem == index,
-                        onClick = { 
+                        onClick = {
                             selectedItem = index
                             when (index) {
                                 0 -> nestedNavController.navigate("home") {
@@ -91,19 +91,6 @@ fun MainScreen(
 }
 
 @Composable
-fun HomeScreen() {
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = "Home Screen",
-            style = MaterialTheme.typography.headlineMedium
-        )
-    }
-}
-
-@Composable
 fun BiomedicalDataScreen() {
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -114,4 +101,4 @@ fun BiomedicalDataScreen() {
             style = MaterialTheme.typography.headlineMedium
         )
     }
-} 
+}
