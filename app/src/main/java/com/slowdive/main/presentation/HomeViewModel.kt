@@ -28,28 +28,31 @@ class HomeViewModel @Inject constructor(
     private val spotifyService: SpotifyService,
     private val healthRepository: HealthRepository
 ) : ViewModel() {
-    
+
     companion object {
         private const val TAG = "HomeViewModel"
     }
 
     private val _moodTracks = MutableStateFlow<Map<String, List<Track>>>(emptyMap())
     val moodTracks: StateFlow<Map<String, List<Track>>> = _moodTracks.asStateFlow()
-    
+
     private val _currentMoodTracks = MutableStateFlow<List<Track>>(emptyList())
     val currentMoodTracks: StateFlow<List<Track>> = _currentMoodTracks.asStateFlow()
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
-    
+
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
-    
+
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
-    
+
     private val _metrics = MutableStateFlow(BiodataMetrics(100,70,97))
     val metrics: StateFlow<BiodataMetrics> = _metrics.asStateFlow()
+
+    // Add flag to track first load
+    private var isFirstLoad = true
 
     val authState: StateFlow<SpotifyAuthManager.AuthState> = spotifyAuthManager.authState
 
@@ -66,28 +69,24 @@ class HomeViewModel @Inject constructor(
                 when (state) {
                     is SpotifyAuthManager.AuthState.Authorized -> {
                         _errorMessage.value = null
-                        fetchRecommendationsAndLoadTracks()
+                        if (isFirstLoad) {
+                            fetchRecommendationsAndLoadTracks(forceRefresh = false)
+                            isFirstLoad = false
+                        }
                     }
                     is SpotifyAuthManager.AuthState.Error -> {
                         _errorMessage.value = state.message
                         Log.e(TAG, "Auth error: ${state.message}")
                     }
+                    is SpotifyAuthManager.AuthState.NeedsRefresh -> {
+                        spotifyAuthManager.refreshToken()
+                    }
                     else -> {}
                 }
             }
         }
-
-        if (spotifyAuthManager.authState.value is SpotifyAuthManager.AuthState.Authorized) {
-            fetchRecommendationsAndLoadTracks()
-        } else if (spotifyAuthManager.authState.value is SpotifyAuthManager.AuthState.NeedsRefresh) {
-            viewModelScope.launch {
-                if (spotifyAuthManager.refreshToken()) {
-                    fetchRecommendationsAndLoadTracks()
-                }
-            }
-        }
     }
-    
+
     suspend fun fetchHealthMetrics(): BiodataMetrics {
         try {
             val stepsResult = healthRepository.getStepsCount()
@@ -98,35 +97,36 @@ class HomeViewModel @Inject constructor(
 
             val oxygenResult = healthRepository.getOxygenSaturation()
             val oxygenSaturation = oxygenResult.getOrDefault(97.0)
-            
+
             val metrics = BiodataMetrics(
                 steps = steps.toInt(),
                 heartRate = heartRate.toInt(),
                 oxygenSaturation = oxygenSaturation.toInt()
             )
-            
+
             _metrics.value = metrics
-            
+
             Log.d(TAG, "Fetched metrics: steps=${metrics.steps}, heartRate=${metrics.heartRate}, oxygenSaturation=${metrics.oxygenSaturation}")
-            
+
             return metrics
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching health metrics", e)
             return BiodataMetrics(100,70,97)
         }
     }
-    
-    private fun fetchRecommendationsAndLoadTracks() {
+
+    private fun fetchRecommendationsAndLoadTracks(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             _isLoading.value = true
-            
+
             try {
                 val metrics = fetchHealthMetrics()
 
                 musicRecommendationRepository.fetchMusicRecommendations(
                     steps = metrics.steps,
                     heartRate = metrics.heartRate,
-                    oxygenSaturation = metrics.oxygenSaturation
+                    oxygenSaturation = metrics.oxygenSaturation,
+                    forceRefresh = forceRefresh
                 )
 
                 loadAllMoodTracks()
@@ -137,14 +137,13 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
-    
+
     fun onRefresh() {
         viewModelScope.launch {
             _isRefreshing.value = true
-            
+
             try {
-                // Fetch fresh recommendations
-                fetchRecommendationsAndLoadTracks()
+                fetchRecommendationsAndLoadTracks(forceRefresh = true)
             } catch (e: Exception) {
                 Log.e(TAG, "Error during refresh", e)
                 _errorMessage.value = "Failed to refresh: ${e.message}"
@@ -153,12 +152,12 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
-    
+
     fun tryAutoConnectSpotify(context: Context) {
         if (spotifyService.isConnected.value) {
-            return // Already connected
+            return
         }
-        
+
         if (spotifyService.shouldAutoConnect) {
             Log.d(TAG, "Auto-connecting to Spotify")
             connectToSpotify(context)
@@ -168,17 +167,16 @@ class HomeViewModel @Inject constructor(
     fun initiateSpotifyLogin(context: Context) {
         Log.d(TAG, "Initiating Spotify login")
         _errorMessage.value = null
-        
-        // Create an intent to open Spotify's auth page
+
         val authIntent = spotifyAuthManager.createAuthorizationRequest()
         context.startActivity(authIntent)
     }
-    
+
     fun connectToSpotify(context: Context) {
         if (spotifyService.isConnecting.value) {
             return // Already trying to connect
         }
-        
+
         spotifyService.connect(context) { connected ->
             if (!connected) {
                 Log.e(TAG, "Failed to connect to Spotify app: ${spotifyService.connectionError.value}")
@@ -187,11 +185,11 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
-    
+
     fun disconnectFromSpotify() {
         spotifyService.disconnect()
     }
-    
+
     fun retryLogin(context: Context) {
         Log.d(TAG, "Retrying Spotify login")
         _errorMessage.value = null
@@ -202,19 +200,11 @@ class HomeViewModel @Inject constructor(
     fun loadAllMoodTracks() {
         viewModelScope.launch {
             _isLoading.value = true
-            val result = mutableMapOf<String, List<Track>>()
-            
+
             try {
                 val recommendations = musicRecommendationRepository.getCurrentRecommendations()
-
-                for ((mood, trackIds) in recommendations) {
-                    val tracks = spotifyRepository.getTracksForMood(mood, trackIds)
-                    if (tracks.isNotEmpty()) {
-                        result[mood] = tracks
-                    }
-                }
-                
-                _moodTracks.value = result
+                val result = spotifyRepository.getTracksForMoods(recommendations)
+                _moodTracks.value = result.filter { it.value.isNotEmpty() }
                 _errorMessage.value = null
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading tracks", e)
@@ -224,13 +214,13 @@ class HomeViewModel @Inject constructor(
             }
         }
     }
-    
+
     fun playTrack(track: Track, moodCategory: String) {
         if (!spotifyService.isConnected.value) {
             _errorMessage.value = "Not connected to Spotify. Please connect first."
             return
         }
-        
+
         val spotifyUri = "spotify:track:${track.id}"
 
         val currentMoodTracks = _moodTracks.value[moodCategory] ?: emptyList()
@@ -241,7 +231,7 @@ class HomeViewModel @Inject constructor(
             val position = currentMoodTracks.indexOf(track)
 
             Log.d(TAG, "Playing mood tracks. Total: ${trackUris.size}, Starting position: $position")
-            
+
             if (position >= 0) {
                 spotifyService.playTrack(spotifyUri)
             }
@@ -249,16 +239,16 @@ class HomeViewModel @Inject constructor(
             spotifyService.playTrack(spotifyUri)
         }
     }
-    
+
     fun togglePlayback(track: Track, moodCategory: String) {
         if (!spotifyService.isConnected.value) {
             _errorMessage.value = "Not connected to Spotify. Please connect first."
             return
         }
-        
+
         val currentPlayingState = spotifyService.playingState.value
         val currentTrackId = spotifyService.currentTrack.value?.uri?.split(":")?.lastOrNull()
-        
+
         if (currentTrackId == track.id) {
             if (currentPlayingState == PlayingState.PLAYING) {
                 spotifyService.pause()
@@ -269,34 +259,33 @@ class HomeViewModel @Inject constructor(
             playTrack(track, moodCategory)
         }
     }
-    
+
     fun resumePlayback() {
         if (spotifyService.isConnected.value) {
             spotifyService.resume()
         }
     }
-    
+
     fun pausePlayback() {
         if (spotifyService.isConnected.value) {
             spotifyService.pause()
         }
     }
-    
+
     fun skipToNextTrack() {
         if (spotifyService.isConnected.value) {
             spotifyService.skipToNext()
         }
     }
-    
+
     fun skipToPreviousTrack() {
         if (spotifyService.isConnected.value) {
             spotifyService.skipToPrevious()
         }
     }
-    
+
     fun clearError() {
         _errorMessage.value = null
         spotifyService.clearConnectionError()
     }
-
 }

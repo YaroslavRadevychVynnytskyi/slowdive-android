@@ -110,28 +110,32 @@ class ProfileViewModel @Inject constructor(
     
     private val _removeArtistState = MutableStateFlow<RemoveArtistState>(RemoveArtistState.Initial)
     val removeArtistState: StateFlow<RemoveArtistState> = _removeArtistState.asStateFlow()
-    
-    // Set appropriate page sizes for pagination
+
     private var currentGenresPage = 0
-    private var genresPageSize = 10  // Show 10 genres per page for better UX
+    private var genresPageSize = 10
     
     private var currentArtistsPage = 0
-    private var artistsPageSize = 10  // Show 10 artists per page for better UX
+    private var artistsPageSize = 10
     
     init {
-        loadUserProfile()
+        if (_uiState.value !is ProfileUiState.Success) {
+            loadUserProfile()
+        }
     }
     
-    fun loadUserProfile() {
+    fun loadUserProfile(forceRefresh: Boolean = false) {
         viewModelScope.launch {
             try {
+                if (!forceRefresh && _uiState.value is ProfileUiState.Success) {
+                    Log.d(TAG, "Using cached profile data in ViewModel")
+                    return@launch
+                }
+                
                 _uiState.value = ProfileUiState.Loading
-                
-                // Fetch both profile data and avatar concurrently
-                val profileDataDeferred = async { profileRepository.getProfileData() }
-                val avatarDeferred = async { profileRepository.getProfileAvatar() }
-                
-                // Wait for both results
+
+                val profileDataDeferred = async { profileRepository.getProfileData(forceRefresh) }
+                val avatarDeferred = async { profileRepository.getProfileAvatar(forceRefresh) }
+
                 val profileDataResult = profileDataDeferred.await()
                 val avatar = avatarDeferred.await()
                 
@@ -139,8 +143,7 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.ProfileDataResult.Success -> {
                         val profileData = profileDataResult.profileData
                         Log.d(TAG, "Profile data loaded successfully: $profileData")
-                        
-                        // Create user profile with real data from API
+
                         val profile = UserProfile(
                             username = profileData.username,
                             email = profileData.email,
@@ -164,6 +167,13 @@ class ProfileViewModel @Inject constructor(
     }
     
     /**
+     * Refresh the profile data by forcing a reload from the server
+     */
+    fun refreshProfile() {
+        loadUserProfile(forceRefresh = true)
+    }
+    
+    /**
      * Upload a new avatar image
      * @param context Android context needed to resolve the URI
      * @param imageUri URI of the image to upload
@@ -182,8 +192,7 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.Result.Success -> {
                         Log.d(TAG, "Avatar upload successful")
                         _avatarUploadState.value = AvatarUploadState.Success
-                        // Reload the profile to get the updated avatar
-                        loadUserProfile()
+                        loadUserProfile(forceRefresh = true)
                     }
                     is ProfileRepository.Result.Error -> {
                         Log.e(TAG, "Avatar upload failed: ${result.message}")
@@ -191,7 +200,6 @@ class ProfileViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                // This shouldn't happen normally, but adding as a safety measure
                 Log.e(TAG, "Unhandled exception during avatar upload: ${e.message}")
                 _avatarUploadState.value = AvatarUploadState.Error("Unexpected error: ${e.message}")
             }
@@ -208,18 +216,8 @@ class ProfileViewModel @Inject constructor(
     
     fun logout() {
         viewModelScope.launch {
-            // Clear the token from the TokenManager
             tokenManager.clearToken()
-            // This method will be called from the ProfileScreen
         }
-    }
-    
-    fun addMusicVibe(vibe: String) {
-        // This would update the user's music vibes in a real app
-    }
-    
-    fun addFavouriteSinger(singer: String) {
-        // This would update the user's favourite singers in a real app
     }
     
     /**
@@ -233,7 +231,6 @@ class ProfileViewModel @Inject constructor(
                     currentGenresPage = 0
                     _genresState.value = GenresUiState.Loading
                 } else if (_genresState.value is GenresUiState.Loading) {
-                    // Already loading, avoid duplicate requests
                     return@launch
                 } else {
                     _genresState.value = GenresUiState.Loading
@@ -245,8 +242,6 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.GenresResult.Success -> {
                         val genresResponse = result.genresData
                         val genres = genresResponse.content
-                        
-                        // Always show Load More button unless content is empty
                         val hasMorePages = genres.isNotEmpty()
                         
                         Log.d(TAG, "Loaded ${genres.size} genres, hasMorePages=$hasMorePages")
@@ -256,13 +251,11 @@ class ProfileViewModel @Inject constructor(
                             _genresState.value = GenresUiState.Success(genres, hasMorePages)
                             Log.d(TAG, "DEBUG - Setting initial UI state with hasMorePages=$hasMorePages, genres size=${genres.size}")
                         } else {
-                            // Append to existing list if loading more pages
                             val currentGenres = (_genresState.value as? GenresUiState.Success)?.genres ?: emptyList()
                             val updatedGenres = currentGenres + genres
                             _genresState.value = GenresUiState.Success(updatedGenres, hasMorePages)
                         }
-                        
-                        // Increment page for next load if there are more pages
+
                         if (hasMorePages) {
                             currentGenresPage++
                         }
@@ -305,9 +298,8 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.Result.Success -> {
                         Log.d(TAG, "Successfully added genre to favorites: $genreName")
                         _addGenreState.value = AddGenreState.Success
-                        
-                        // Reload profile to get updated list of genres
-                        loadUserProfile()
+
+                        loadUserProfile(forceRefresh = true)
                     }
                     is ProfileRepository.Result.Error -> {
                         val errorMessage = result.message
@@ -347,7 +339,6 @@ class ProfileViewModel @Inject constructor(
                     currentArtistsPage = 0
                     _artistsState.value = ArtistsUiState.Loading
                 } else if (_artistsState.value is ArtistsUiState.Loading) {
-                    // Already loading, avoid duplicate requests
                     return@launch
                 } else {
                     _artistsState.value = ArtistsUiState.Loading
@@ -359,8 +350,7 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.ArtistsResult.Success -> {
                         val artistsResponse = result.artistsData
                         val artists = artistsResponse.content
-                        
-                        // Always show Load More button unless content is empty
+
                         val hasMorePages = artists.isNotEmpty()
                         
                         Log.d(TAG, "Loaded ${artists.size} artists, hasMorePages=$hasMorePages")
@@ -368,13 +358,11 @@ class ProfileViewModel @Inject constructor(
                         if (refresh || currentArtistsPage == 0) {
                             _artistsState.value = ArtistsUiState.Success(artists, hasMorePages)
                         } else {
-                            // Append to existing list if loading more pages
                             val currentArtists = (_artistsState.value as? ArtistsUiState.Success)?.artists ?: emptyList()
                             val updatedArtists = currentArtists + artists
                             _artistsState.value = ArtistsUiState.Success(updatedArtists, hasMorePages)
                         }
-                        
-                        // Increment page for next load if there are more pages
+
                         if (hasMorePages) {
                             currentArtistsPage++
                         }
@@ -417,9 +405,7 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.Result.Success -> {
                         Log.d(TAG, "Successfully added artist to favorites: $artistId")
                         _addArtistState.value = AddArtistState.Success
-                        
-                        // Reload profile to get updated list of artists
-                        loadUserProfile()
+                        loadUserProfile(forceRefresh = true)
                     }
                     is ProfileRepository.Result.Error -> {
                         val errorMessage = result.message
@@ -463,9 +449,8 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.Result.Success -> {
                         Log.d(TAG, "Successfully removed genre from favorites: $genreName")
                         _removeGenreState.value = RemoveGenreState.Success
-                        
-                        // Reload profile to get updated list of genres
-                        loadUserProfile()
+
+                        loadUserProfile(forceRefresh = true)
                     }
                     is ProfileRepository.Result.Error -> {
                         val errorMessage = result.message
@@ -502,9 +487,7 @@ class ProfileViewModel @Inject constructor(
                     is ProfileRepository.Result.Success -> {
                         Log.d(TAG, "Successfully removed artist from favorites: $artistId")
                         _removeArtistState.value = RemoveArtistState.Success
-                        
-                        // Reload profile to get updated list of artists
-                        loadUserProfile()
+                        loadUserProfile(forceRefresh = true)
                     }
                     is ProfileRepository.Result.Error -> {
                         val errorMessage = result.message

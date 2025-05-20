@@ -16,8 +16,9 @@ class SpotifyRepository @Inject constructor(
 ) {
     companion object {
         private const val TAG = "SpotifyRepository"
+        private const val MAX_TRACKS_PER_REQUEST = 50
     }
-    
+
     /**
      * Fetches detailed track information from Spotify API for the given track IDs
      */
@@ -25,7 +26,7 @@ class SpotifyRepository @Inject constructor(
         if (trackIds.isEmpty()) {
             return@withContext emptyList<Track>()
         }
-        
+
         try {
             val accessToken = authManager.getAccessToken()
                 ?: return@withContext emptyList<Track>()
@@ -37,35 +38,53 @@ class SpotifyRepository @Inject constructor(
                     return@withContext emptyList<Track>()
                 }
             }
-            
-            Log.d(TAG, "Fetching ${trackIds.size} tracks from Spotify API")
-            val response = spotifyApi.getTracks(
-                ids = trackIds.joinToString(","),
-                authToken = "Bearer $accessToken"
-            )
-            
-            response.tracks
+
+            val trackIdChunks = trackIds.chunked(MAX_TRACKS_PER_REQUEST)
+            val allTracks = mutableListOf<Track>()
+
+            trackIdChunks.forEach { chunk ->
+                Log.d(TAG, "Fetching ${chunk.size} tracks from Spotify API")
+                val response = spotifyApi.getTracks(
+                    ids = chunk.joinToString(","),
+                    authToken = "Bearer $accessToken"
+                )
+                allTracks.addAll(response.tracks)
+            }
+
+            allTracks
         } catch (e: Exception) {
             Log.e(TAG, "Error getting tracks from Spotify", e)
             emptyList()
         }
     }
-    
+
     /**
-     * Fetches tracks for a specific mood category from Spotify API
+     * Optimized method to fetch tracks for multiple mood categories in a single batch
      */
-    suspend fun getTracksForMood(mood: String, trackIds: List<String>): List<Track> = withContext(Dispatchers.IO) {
+    suspend fun getTracksForMoods(moodTracks: Map<String, List<String>>): Map<String, List<Track>> = withContext(Dispatchers.IO) {
         try {
-            if (trackIds.isEmpty()) {
-                Log.w(TAG, "No track IDs provided for mood: $mood")
-                return@withContext emptyList()
+            if (moodTracks.isEmpty()) {
+                return@withContext emptyMap<String, List<Track>>()
             }
-            
-            Log.d(TAG, "Fetching ${trackIds.size} tracks for mood: $mood")
-            getTracksById(trackIds)
+
+            val allTrackIds = moodTracks.values.flatten().distinct()
+
+            if (allTrackIds.isEmpty()) {
+                return@withContext emptyMap<String, List<Track>>()
+            }
+
+            Log.d(TAG, "Batch fetching ${allTrackIds.size} unique tracks for ${moodTracks.size} moods")
+
+            val allTracks = getTracksById(allTrackIds)
+            val trackMap = allTracks.associateBy { it.id }
+            moodTracks.mapValues { (mood, ids) ->
+                ids.mapNotNull { trackMap[it] }.also {
+                    Log.d(TAG, "Assigned ${it.size} tracks to mood: $mood")
+                }
+            }
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting tracks for mood: $mood", e)
-            emptyList()
+            Log.e(TAG, "Error batch fetching tracks for moods", e)
+            emptyMap()
         }
     }
 }

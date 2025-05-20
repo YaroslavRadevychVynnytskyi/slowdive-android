@@ -20,7 +20,7 @@ enum class PlayingState {
 
 @Singleton
 class SpotifyService @Inject constructor(
-    private val context: Context
+    context: Context
 ) {
     companion object {
         private const val TAG = "SpotifyService"
