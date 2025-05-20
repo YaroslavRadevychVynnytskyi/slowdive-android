@@ -30,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,6 +56,9 @@ import coil.request.ImageRequest
 import com.slowdive.main.auth.SpotifyAuthManager
 import com.slowdive.main.data.model.Track
 import com.slowdive.main.service.PlayingState
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 
 @Composable
 fun HomeScreen(
@@ -131,6 +135,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainContent(
     isLoading: Boolean,
@@ -155,7 +160,17 @@ fun MainContent(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
         ) {
-            CircularProgressIndicator()
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = spacedBy(16.dp)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = "Loading music recommendations...",
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     } else if (errorMessage != null) {
         ErrorScreen(
@@ -198,21 +213,39 @@ fun MainContent(
             onRefreshClick = onRefresh
         )
     } else {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = spacedBy(16.dp)
-        ) {
-            items(moodTracks.entries.toList()) { (moodTitle, tracks) ->
-                MoodSection(
-                    moodTitle = moodTitle,
-                    tracks = tracks,
-                    currentTrackId = currentTrack?.uri?.split(":")?.lastOrNull(),
-                    isPlaying = playingState == PlayingState.PLAYING,
-                    onTrackClick = { track -> onTrackClick(track, moodTitle) }
+        val state = rememberPullToRefreshState()
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.fillMaxSize(),
+            state = state,
+            indicator = {
+                Indicator(
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    isRefreshing = isRefreshing,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    state = state
                 )
+            }
+        ) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = spacedBy(16.dp)
+            ) {
+                items(moodTracks.entries.toList()) { (moodTitle, tracks) ->
+                    MoodSection(
+                        moodTitle = moodTitle,
+                        tracks = tracks,
+                        currentTrackId = currentTrack?.uri?.split(":")?.lastOrNull(),
+                        isPlaying = playingState == PlayingState.PLAYING,
+                        onTrackClick = { track -> onTrackClick(track, moodTitle) }
+                    )
+                }
             }
         }
     }
@@ -282,7 +315,7 @@ fun PlayerBar(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        
+
         // Playback controls
         Row(
             verticalAlignment = Alignment.CenterVertically
@@ -624,7 +657,7 @@ fun TrackItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "\uD83C\uDFB5", // Music note emoji as placeholder
+                        text = "\uD83C\uDFB5",
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

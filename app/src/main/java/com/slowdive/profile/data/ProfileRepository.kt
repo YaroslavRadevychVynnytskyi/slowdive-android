@@ -14,6 +14,9 @@ import com.slowdive.profile.api.request.RemoveGenreRequest
 import com.slowdive.profile.api.response.ArtistResponse
 import com.slowdive.profile.api.response.GenreResponse
 import com.slowdive.profile.api.response.ProfileResponse
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -23,7 +26,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import javax.inject.Inject
+import javax.inject.Singleton
 
+@Singleton
 class ProfileRepository @Inject constructor(
     private val profileApi: ProfileApi,
     private val tokenManager: TokenManager
@@ -31,17 +36,34 @@ class ProfileRepository @Inject constructor(
     private val TAG = "ProfileRepository"
     private val gson = Gson()
     
+    private val _profileData = MutableStateFlow<ProfileResponse?>(null)
+    val profileData: StateFlow<ProfileResponse?> = _profileData.asStateFlow()
+
+    private val _profileAvatar = MutableStateFlow<Bitmap?>(null)
+    val profileAvatar: StateFlow<Bitmap?> = _profileAvatar.asStateFlow()
+
+    private var hasLoadedProfile = false
+    private var hasLoadedAvatar = false
+    
     /**
      * Fetches the complete user profile data from the backend
      * @return Profile data or null if not found or error
      */
-    suspend fun getProfileData(): ProfileDataResult {
+    suspend fun getProfileData(forceRefresh: Boolean = false): ProfileDataResult {
+        if (hasLoadedProfile && !forceRefresh && _profileData.value != null) {
+            Log.d(TAG, "Using cached profile data")
+            return ProfileDataResult.Success(_profileData.value!!)
+        }
+
         val token = tokenManager.getToken().first() ?: return ProfileDataResult.Error("Authentication required")
         
         return try {
             Log.d(TAG, "Fetching profile data from API")
             val profileResponse = profileApi.getProfileData("Bearer $token")
             Log.d(TAG, "Profile data retrieved successfully")
+            
+            _profileData.value = profileResponse
+            hasLoadedProfile = true
             
             ProfileDataResult.Success(profileResponse)
         } catch (e: Exception) {
@@ -81,19 +103,26 @@ class ProfileRepository @Inject constructor(
      * Fetches the user's profile avatar from the backend
      * @return A Bitmap of the avatar image or null if no avatar is found
      */
-    suspend fun getProfileAvatar(): Bitmap? {
+    suspend fun getProfileAvatar(forceRefresh: Boolean = false): Bitmap? {
+        if (hasLoadedAvatar && !forceRefresh && _profileAvatar.value != null) {
+            Log.d(TAG, "Using cached profile avatar")
+            return _profileAvatar.value
+        }
+
         val token = tokenManager.getToken().first() ?: return null
         return try {
             val response = profileApi.getProfileAvatar("Bearer $token")
             val byteArray = response.bytes()
             
             if (byteArray.isNotEmpty()) {
-                BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
+                val bitmap = BitmapFactory.decodeByteArray(byteArray, 0, byteArray.size)
+                _profileAvatar.value = bitmap
+                hasLoadedAvatar = true
+                bitmap
             } else {
                 null
             }
         } catch (e: Exception) {
-            // Handle errors such as network errors or avatar not found
             null
         }
     }
@@ -117,16 +146,14 @@ class ProfileRepository @Inject constructor(
             val avatarPart = MultipartBody.Part.createFormData("avatarFile", file.name, requestFile)
 
             val response = profileApi.updateAvatar("Bearer $token", avatarPart)
-            
-            // Cleanup the temporary file
+
             file.delete()
             
             Result.Success
         } catch (e: Exception) {
             e.printStackTrace()
             Log.e(TAG, "Error uploading avatar: ${e.message}")
-            
-            // Parse the error from the API
+
             val errorMessage = when (e) {
                 is HttpException -> {
                     try {
@@ -135,13 +162,11 @@ class ProfileRepository @Inject constructor(
                         val errorBody = response?.errorBody()?.string()
                         
                         Log.e(TAG, "HTTP error: $code, response body: $errorBody")
-                        
-                        // Check if errorBody is not null or empty
+
                         if (!errorBody.isNullOrBlank()) {
                             try {
                                 val apiError = gson.fromJson(errorBody, ApiError::class.java)
-                                
-                                // Check if the code field is not null
+
                                 val errorCode = apiError.code
                                 Log.e(TAG, "Parsed API error code: $errorCode, message: ${apiError.message}")
                                 
@@ -486,6 +511,16 @@ class ProfileRepository @Inject constructor(
             
             Result.Error(errorMessage)
         }
+    }
+    
+    /**
+     * Clear all cached data
+     */
+    fun clearCache() {
+        hasLoadedProfile = false
+        hasLoadedAvatar = false
+        _profileData.value = null
+        _profileAvatar.value = null
     }
     
     /**
