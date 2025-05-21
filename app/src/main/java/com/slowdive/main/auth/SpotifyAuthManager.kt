@@ -23,7 +23,7 @@ class SpotifyAuthManager @Inject constructor(
 ) {
     companion object {
         private const val TAG = "SpotifyAuthManager"
-        private const val CLIENT_ID = ""
+        private const val CLIENT_ID = "e2db767053a84333857754804b8d8ec2"
         private const val REDIRECT_URI = "com.slowdive://callback"
         private const val AUTHORIZATION_ENDPOINT = "https://accounts.spotify.com/authorize"
 

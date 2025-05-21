@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +53,7 @@ import com.slowdive.ui.theme.Purple40
 
 private val PurpleAccent = Purple40
 private val CardBackground = Color(0xFF1E1E2E)
+private val MonthlyAverageColor = Color(0xFFFFAA00)
 
 @Composable
 fun BiodataScreen(
@@ -64,6 +66,9 @@ fun BiodataScreen(
     val permissionIntent by viewModel.permissionRequestAvailable.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isUsingMonthlyAverageHeartRate by viewModel.isUsingMonthlyAverageHeartRate.collectAsState()
+    val isUsingMonthlyAverageOxygen by viewModel.isUsingMonthlyAverageOxygen.collectAsState()
+    val isUsingMonthlyAverageSteps by viewModel.isUsingMonthlyAverageSteps.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val oxygenSliderValue = (bloodOxygenLevel - 85f) / 15f
@@ -114,28 +119,31 @@ fun BiodataScreen(
                     icon = Icons.Filled.DirectionsWalk,
                     title = "Steps count",
                     value = stepsCount.toString(),
-                    unit = "steps"
+                    unit = "steps",
+                    isShowingAverage = isUsingMonthlyAverageSteps
                 )
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 BioMetricCardWithValue(
                     icon = Icons.Filled.Favorite,
                     title = "Heart rate",
                     value = heartRate.toString(),
-                    unit = "bpm"
+                    unit = "bpm",
+                    isShowingAverage = isUsingMonthlyAverageHeartRate
                 )
-                
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 BioMetricCardWithSlider(
                     icon = Icons.Filled.Face,
                     title = "Blood oxygen level",
-                    value = "$bloodOxygenLevel%", 
+                    value = "$bloodOxygenLevel%",
                     secondaryValue = "$heartRate bpm",
-                    sliderValue = oxygenSliderValue.coerceIn(0f, 1f)
+                    sliderValue = oxygenSliderValue.coerceIn(0f, 1f),
+                    isShowingAverage = isUsingMonthlyAverageOxygen
                 )
-                
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
@@ -181,7 +189,8 @@ fun BiodataScreen(
 fun BioMetricCard(
     icon: ImageVector,
     title: String,
-    progressValue: Float
+    progressValue: Float,
+    isShowingAverage: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -208,8 +217,13 @@ fun BioMetricCard(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium
                 )
+
+                if (isShowingAverage) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    MonthlyAverageIndicator()
+                }
             }
-            
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -224,7 +238,7 @@ fun BioMetricCard(
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp))
                 )
-                
+
                 Text(
                     text = "${(progressValue * 100).toInt()}%",
                     color = Color.White,
@@ -242,7 +256,8 @@ fun BioMetricCardWithValue(
     icon: ImageVector,
     title: String,
     value: String,
-    unit: String
+    unit: String,
+    isShowingAverage: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -269,8 +284,13 @@ fun BioMetricCardWithValue(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium
                 )
+
+                if (isShowingAverage) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    MonthlyAverageIndicator()
+                }
             }
-            
+
             Text(
                 text = value,
                 color = Color.White,
@@ -279,7 +299,7 @@ fun BioMetricCardWithValue(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-            
+
             Text(
                 text = unit,
                 color = Color.White,
@@ -297,7 +317,8 @@ fun BioMetricCardWithSlider(
     title: String,
     value: String,
     secondaryValue: String,
-    sliderValue: Float
+    sliderValue: Float,
+    isShowingAverage: Boolean = false
 ) {
     Box(
         modifier = Modifier
@@ -324,8 +345,13 @@ fun BioMetricCardWithSlider(
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Medium
                 )
+
+                if (isShowingAverage) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    MonthlyAverageIndicator()
+                }
             }
-            
+
             Text(
                 text = value,
                 color = Color.White,
@@ -334,7 +360,7 @@ fun BioMetricCardWithSlider(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
             )
-            
+
             Text(
                 text = secondaryValue,
                 color = Color.White,
@@ -342,7 +368,7 @@ fun BioMetricCardWithSlider(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
             )
-            
+
             Slider(
                 value = sliderValue,
                 onValueChange = {  },
@@ -355,4 +381,29 @@ fun BioMetricCardWithSlider(
             )
         }
     }
-} 
+}
+
+@Composable
+fun MonthlyAverageIndicator() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(MonthlyAverageColor.copy(alpha = 0.2f))
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.Info,
+            contentDescription = "Monthly average",
+            tint = MonthlyAverageColor,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+        Text(
+            text = "Monthly avg",
+            color = MonthlyAverageColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
