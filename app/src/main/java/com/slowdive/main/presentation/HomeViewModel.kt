@@ -5,7 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.slowdive.biodata.data.BiodataMetrics
-import com.slowdive.biodata.data.HealthRepository
+import com.slowdive.biodata.data.GoogleHealthConnectRepository
 import com.slowdive.main.auth.SpotifyAuthManager
 import com.slowdive.main.data.MusicRecommendationRepository
 import com.slowdive.main.data.SpotifyRepository
@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.lang.RuntimeException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -26,7 +27,7 @@ class HomeViewModel @Inject constructor(
     private val musicRecommendationRepository: MusicRecommendationRepository,
     private val spotifyAuthManager: SpotifyAuthManager,
     private val spotifyService: SpotifyService,
-    private val healthRepository: HealthRepository
+    private val googleHealthConnectRepository: GoogleHealthConnectRepository
 ) : ViewModel() {
 
     companion object {
@@ -89,14 +90,20 @@ class HomeViewModel @Inject constructor(
 
     suspend fun fetchHealthMetrics(): BiodataMetrics {
         try {
-            val stepsResult = healthRepository.getStepsCount()
-            val steps = stepsResult.getOrDefault(0)
+            val stepsResult = googleHealthConnectRepository.getStepsCount()
+            val monthAverageStepsCount = googleHealthConnectRepository.getMonthAverageStepsCount()
+            Log.d(TAG, "Month average steps count: ${monthAverageStepsCount.getOrNull()}")
+            val steps = stepsResult.getOrDefault(monthAverageStepsCount.getOrThrow())
 
-            val heartRateResult = healthRepository.getHeartRate()
-            val heartRate = heartRateResult.getOrDefault(70)
+            val heartRateResult = googleHealthConnectRepository.getHeartRate()
+            val monthAverageHeartRate = googleHealthConnectRepository.getMonthAverageHeartRate()
+            Log.d(TAG, "Month average heart rate: ${monthAverageHeartRate.getOrNull()}")
+            val heartRate = heartRateResult.getOrDefault(monthAverageHeartRate.getOrThrow())
 
-            val oxygenResult = healthRepository.getOxygenSaturation()
-            val oxygenSaturation = oxygenResult.getOrDefault(97.0)
+            val oxygenResult = googleHealthConnectRepository.getOxygenSaturation()
+            val monthAverageOxygenSaturation = googleHealthConnectRepository.getMonthAverageOxygenSaturation()
+            Log.d(TAG, "Month average oxygen saturation: ${monthAverageOxygenSaturation.getOrNull()}")
+            val oxygenSaturation = oxygenResult.getOrDefault(monthAverageOxygenSaturation.getOrThrow())
 
             val metrics = BiodataMetrics(
                 steps = steps.toInt(),
@@ -111,7 +118,7 @@ class HomeViewModel @Inject constructor(
             return metrics
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching health metrics", e)
-            return BiodataMetrics(100,70,97)
+            throw RuntimeException("Error fetching health metrics")
         }
     }
 

@@ -2,12 +2,6 @@ package com.slowdive.biodata.presentation
 
 import android.app.Application
 import android.content.Intent
-import androidx.activity.result.ActivityResultLauncher
-import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.HeartRateRecord
-import androidx.health.connect.client.records.OxygenSaturationRecord
-import androidx.health.connect.client.records.StepsRecord
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.slowdive.biodata.data.HealthRepository
@@ -17,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import javax.inject.Named
 
 /**
  * ViewModel for the Biodata screen that handles biomedical data
@@ -24,7 +19,7 @@ import javax.inject.Inject
 @HiltViewModel
 class BiodataViewModel @Inject constructor(
     private val application: Application,
-    private val healthRepository: HealthRepository
+    @Named("googleHealthRepository") private val googleHealthConnectRepository: HealthRepository
 ) : ViewModel() {
 
     private val _stepsCount = MutableStateFlow(0)
@@ -45,11 +40,14 @@ class BiodataViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
-    private val PERMISSIONS = setOf(
-        HealthPermission.getReadPermission(HeartRateRecord::class),
-        HealthPermission.getReadPermission(OxygenSaturationRecord::class),
-        HealthPermission.getReadPermission(StepsRecord::class)
-    )
+    private val _isUsingMonthlyAverageHeartRate = MutableStateFlow(false)
+    val isUsingMonthlyAverageHeartRate: StateFlow<Boolean> = _isUsingMonthlyAverageHeartRate
+
+    private val _isUsingMonthlyAverageOxygen = MutableStateFlow(false)
+    val isUsingMonthlyAverageOxygen: StateFlow<Boolean> = _isUsingMonthlyAverageOxygen
+
+    private val _isUsingMonthlyAverageSteps = MutableStateFlow(false)
+    val isUsingMonthlyAverageSteps: StateFlow<Boolean> = _isUsingMonthlyAverageSteps
 
     init {
         startPeriodicSync()
@@ -59,7 +57,7 @@ class BiodataViewModel @Inject constructor(
         viewModelScope.launch {
             while (true) {
                 syncAllData()
-                delay(30 * 60 * 1000L) // 30 minutes
+                delay(30 * 60 * 1000L)
             }
         }
     }
@@ -74,14 +72,22 @@ class BiodataViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
+            _isUsingMonthlyAverageHeartRate.value = false
 
             try {
-                healthRepository.getHeartRate()
+                googleHealthConnectRepository.getHeartRate()
                     .onSuccess { rate ->
                         _heartRate.value = rate.toInt()
                     }
                     .onFailure { error ->
-                        _errorMessage.value = error.message
+                        googleHealthConnectRepository.getMonthAverageHeartRate()
+                            .onSuccess { avgRate ->
+                                _heartRate.value = avgRate.toInt()
+                                _isUsingMonthlyAverageHeartRate.value = true
+                            }
+                            .onFailure { avgError ->
+                                _errorMessage.value = "Failed to get heart rate data: ${avgError.message}"
+                            }
                     }
             } catch (e: Exception) {
                 _errorMessage.value = "Error: ${e.message}"
@@ -95,14 +101,22 @@ class BiodataViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
+            _isUsingMonthlyAverageOxygen.value = false
 
             try {
-                healthRepository.getOxygenSaturation()
+                googleHealthConnectRepository.getOxygenSaturation()
                     .onSuccess { rate ->
                         _bloodOxygenLevel.value = rate.toInt()
                     }
                     .onFailure { error ->
-                        _errorMessage.value = error.message
+                        googleHealthConnectRepository.getMonthAverageOxygenSaturation()
+                            .onSuccess { avgRate ->
+                                _bloodOxygenLevel.value = avgRate.toInt()
+                                _isUsingMonthlyAverageOxygen.value = true
+                            }
+                            .onFailure { avgError ->
+                                _errorMessage.value = "Failed to get oxygen saturation data: ${avgError.message}"
+                            }
                     }
             } catch (e: Exception) {
                 _errorMessage.value = "Error: ${e.message}"
@@ -116,14 +130,23 @@ class BiodataViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
+            _isUsingMonthlyAverageSteps.value = false
 
             try {
-                healthRepository.getStepsCount()
+                googleHealthConnectRepository.getStepsCount()
                     .onSuccess { steps ->
                         _stepsCount.value = steps.toInt()
                     }
                     .onFailure { error ->
-                        _errorMessage.value = error.message
+                        // Fall back to monthly average
+                        googleHealthConnectRepository.getMonthAverageStepsCount()
+                            .onSuccess { avgSteps ->
+                                _stepsCount.value = avgSteps.toInt()
+                                _isUsingMonthlyAverageSteps.value = true
+                            }
+                            .onFailure { avgError ->
+                                _errorMessage.value = "Failed to get steps data: ${avgError.message}"
+                            }
                     }
             } catch (e: Exception) {
                 _errorMessage.value = "Error: ${e.message}"
@@ -136,4 +159,4 @@ class BiodataViewModel @Inject constructor(
     fun clearError() {
         _errorMessage.value = null
     }
-} 
+}

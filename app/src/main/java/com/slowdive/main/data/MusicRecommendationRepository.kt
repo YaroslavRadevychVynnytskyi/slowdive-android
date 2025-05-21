@@ -40,8 +40,7 @@ class MusicRecommendationRepository @Inject constructor(
     private var lastFetchedMetrics: Triple<Int, Int, Int>? = null
 
     /**
-     * Fetches music recommendations from the backend based on biodata metrics,
-     * with option to force refresh or use cached data
+     * Fetches music recommendations from the backend based on biodata metrics
      */
     suspend fun fetchMusicRecommendations(
         steps: Int,
