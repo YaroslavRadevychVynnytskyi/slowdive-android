@@ -3,9 +3,9 @@ package com.slowdive.auth.presentation.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.slowdive.auth.api.AuthenticationApi
+import com.slowdive.auth.domain.AuthManager
 import com.slowdive.auth.domain.error.ErrorMapper
 import com.slowdive.auth.domain.request.AuthenticationRequest
-import com.slowdive.core.data.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +17,7 @@ import javax.inject.Inject
 class LoginViewModel @Inject constructor(
     private val authenticationApi: AuthenticationApi,
     private val errorMapper: ErrorMapper,
-    private val tokenManager: TokenManager
+    private val authManager: AuthManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<LoginUiState>(LoginUiState.Initial)
@@ -48,9 +48,8 @@ class LoginViewModel @Inject constructor(
                         password = password.value
                     )
                 )
-                
-                // Save the token to our token manager
-                tokenManager.saveToken(response.accessToken)
+
+                authManager.saveToken(response.accessToken)
 
                 _uiState.value = LoginUiState.Success(response.accessToken)
             } catch (e: Exception) {

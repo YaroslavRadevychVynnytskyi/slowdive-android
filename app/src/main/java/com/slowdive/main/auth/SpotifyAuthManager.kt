@@ -36,6 +36,8 @@ class SpotifyAuthManager @Inject constructor(
         private const val KEY_EXPIRES_AT = "expires_at"
         private const val KEY_CODE_VERIFIER = "code_verifier"
         private const val KEY_AUTH_ERROR = "auth_error"
+
+        private const val REFRESH_THRESHOLD_MS = 5 * 60 * 1000L
     }
     
     private val _authState = MutableStateFlow<AuthState>(AuthState.Unauthorized)
@@ -204,6 +206,32 @@ class SpotifyAuthManager @Inject constructor(
             accessToken
         } else {
             null
+        }
+    }
+    
+    suspend fun getValidAccessToken(): String? {
+        val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+        val accessToken = prefs.getString(KEY_ACCESS_TOKEN, null)
+        val expiresAt = prefs.getLong(KEY_EXPIRES_AT, 0)
+        val currentTime = System.currentTimeMillis()
+        
+        return when {
+            accessToken == null -> null
+            currentTime >= expiresAt -> {
+                if (refreshToken()) {
+                    prefs.getString(KEY_ACCESS_TOKEN, null)
+                } else {
+                    null
+                }
+            }
+            currentTime >= (expiresAt - REFRESH_THRESHOLD_MS) -> {
+                if (refreshToken()) {
+                    prefs.getString(KEY_ACCESS_TOKEN, null)
+                } else {
+                    accessToken
+                }
+            }
+            else -> accessToken
         }
     }
     
