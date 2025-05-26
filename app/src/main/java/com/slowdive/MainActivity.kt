@@ -11,11 +11,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.compose.rememberNavController
+import com.slowdive.auth.domain.AuthManager
 import com.slowdive.main.auth.SpotifyAuthManager
 import com.slowdive.main.service.SpotifyService
 import com.slowdive.ui.navigation.NavigationGraph
 import com.slowdive.ui.theme.SlowdiveTheme
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -31,6 +33,9 @@ class MainActivity : ComponentActivity() {
     
     @Inject
     lateinit var spotifyService: SpotifyService
+
+    @Inject
+    lateinit var authManager: AuthManager
     
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,16 +48,23 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val navController = rememberNavController()
-                    NavigationGraph(navController = navController)
+                    NavigationGraph(
+                        navController = navController,
+                        authManager = authManager
+                    )
                 }
             }
         }
 
-        if (spotifyAuthManager.authState.value is SpotifyAuthManager.AuthState.Authorized && 
-            spotifyService.shouldAutoConnect) {
-            Log.d(TAG, "Attempting to auto-connect to Spotify on app start")
-            spotifyService.connect(this) { connected ->
-                Log.d(TAG, "Auto-connect to Spotify result: $connected")
+        lifecycleScope.launch {
+            val isAuthenticated = authManager.isAuthenticated.first()
+            if (isAuthenticated && 
+                spotifyAuthManager.authState.value is SpotifyAuthManager.AuthState.Authorized && 
+                spotifyService.shouldAutoConnect) {
+                Log.d(TAG, "Attempting to auto-connect to Spotify on app start")
+                spotifyService.connect(this@MainActivity) { connected ->
+                    Log.d(TAG, "Auto-connect to Spotify result: $connected")
+                }
             }
         }
     }

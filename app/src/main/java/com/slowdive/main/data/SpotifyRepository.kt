@@ -28,16 +28,8 @@ class SpotifyRepository @Inject constructor(
         }
 
         try {
-            val accessToken = authManager.getAccessToken()
+            val accessToken = authManager.getValidAccessToken()
                 ?: return@withContext emptyList<Track>()
-
-            val currentState = authManager.authState.value
-            if (currentState is SpotifyAuthManager.AuthState.NeedsRefresh) {
-                val refreshed = authManager.refreshToken()
-                if (!refreshed) {
-                    return@withContext emptyList<Track>()
-                }
-            }
 
             val trackIdChunks = trackIds.chunked(MAX_TRACKS_PER_REQUEST)
             val allTracks = mutableListOf<Track>()

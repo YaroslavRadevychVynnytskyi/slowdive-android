@@ -1,16 +1,16 @@
 package com.slowdive.ui.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.slowdive.auth.domain.AuthManager
 import com.slowdive.auth.presentation.login.LoginScreen
 import com.slowdive.auth.presentation.register.RegistrationScreen
 import com.slowdive.main.presentation.MainScreen
+import dagger.hilt.android.EntryPointAccessors
 
 sealed class Screen(val route: String) {
     data object Login : Screen("login")
@@ -21,18 +21,17 @@ sealed class Screen(val route: String) {
 @Composable
 fun NavigationGraph(
     navController: NavHostController,
-    startDestination: String = Screen.Login.route
+    authManager: AuthManager
 ) {
-    var token by remember { mutableStateOf<String?>(null) }
+    val isAuthenticated by authManager.isAuthenticated.collectAsState(initial = false)
 
     NavHost(
         navController = navController,
-        startDestination = if (token == null) Screen.Login.route else Screen.Main.route
+        startDestination = if (isAuthenticated) Screen.Main.route else Screen.Login.route
     ) {
         composable(Screen.Login.route) {
             LoginScreen(
-                onLoginSuccess = { accessToken ->
-                    token = accessToken
+                onLoginSuccess = { token ->
                     navController.navigate(Screen.Main.route) {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
@@ -54,7 +53,6 @@ fun NavigationGraph(
         composable(Screen.Main.route) {
             MainScreen(
                 onLogout = {
-                    token = null
                     navController.navigate(Screen.Login.route) {
                         popUpTo(Screen.Main.route) { inclusive = true }
                     }
